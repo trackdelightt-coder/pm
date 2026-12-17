@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>長官會議叫號</title>
+<style>
+  :root{
+    --bg:#f6f4f0; --card:#fff; --ink:#1f2328; --sub:#6b7280; --line:#e7e3dc;
+    --accent:#d9480f; --accent-soft:#fff1e8; --ok:#2f9e44; --ok-soft:#ebfbee;
+    --warn:#e03131; --warn-soft:#fff5f5; --done:#adb5bd; --r:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 16px 48px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 12px}
+  header h1{font-size:18px;margin:0;font-weight:700;line-height:1.3}
+  .badge{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--line);color:var(--sub);white-space:nowrap}
+  .badge.live{background:var(--ok-soft);color:var(--ok)}
+  .badge.host{background:var(--accent-soft);color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:14px}
+
+  .tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding-bottom:2px}
+  .tabs button{flex:none;padding:8px 12px;font-size:14px;border-radius:999px;font-weight:600}
+  .tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tabs button .today{font-size:11px;margin-left:4px;color:var(--accent)}
+  .tabs button.on .today{color:#ffc9a8}
+
+  .now{text-align:center;padding:22px 18px 20px}
+  .now .label{font-size:14px;color:var(--sub);letter-spacing:.1em}
+  .now .title{font-size:28px;font-weight:800;margin:10px 0 6px;color:var(--accent);line-height:1.3;overflow-wrap:anywhere}
+  .now .meta{font-size:15px;color:var(--sub)}
+  .now .meta b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+  .chip{font-size:14px;padding:6px 14px;border-radius:999px;background:var(--ok-soft);color:var(--ok);font-variant-numeric:tabular-nums}
+  .chip.over{background:var(--warn-soft);color:var(--warn);font-weight:700}
+  .chip.gray{background:var(--bg);color:var(--sub)}
+  .progress{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:16px}
+  .progress i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+  .idle .title{color:var(--done)}
+
+  .mine select{width:100%}
+  .mine-result{margin-top:12px;padding:14px;border-radius:12px;background:var(--accent-soft);font-size:16px;line-height:1.7;display:none}
+  .mine-result b{color:var(--accent);font-size:19px}
+  .mine-result.go{background:var(--ok-soft)}
+  .mine-result.go b{color:var(--ok)}
+  .mine-result .small{font-size:13px;color:var(--sub)}
+
+  h2{font-size:15px;margin:0 0 10px;color:var(--sub);font-weight:600}
+  ol.agenda{list-style:none;margin:0;padding:0}
+  ol.agenda li{display:flex;align-items:center;gap:12px;padding:11px 6px;border-bottom:1px solid var(--line)}
+  ol.agenda li:last-child{border-bottom:0}
+  .time{width:96px;flex:none;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+  .info{flex:1;min-width:0}
+  .info .t{font-weight:600;overflow-wrap:anywhere}
+  .eta{font-size:13px;color:var(--sub);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+  .eta .late{color:var(--warn);font-weight:700}
+  li.done .time,li.done .t{color:var(--done)}
+  li.done .t{text-decoration:line-through}
+  li.cur{background:var(--accent-soft);border-radius:12px;border-bottom-color:transparent}
+  li.cur .time{color:var(--accent)}
+  li.cur .eta{color:var(--accent);font-weight:700}
+  li.watch .t::after{content:" ⭐";}
+
+  .ctrl{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+  button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:12px 14px;cursor:pointer;font-weight:600}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:18px}
+  button.ghost{background:transparent}
+  button.sm{padding:6px 10px;font-size:13px;border-radius:9px}
+  .row2{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+  .row2 button{flex:1}
+  input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);width:100%}
+  textarea{min-height:260px;font-size:14px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+  .share{display:flex;gap:8px;align-items:center}
+  .share input{font-size:13px;color:var(--sub)}
+  .hint{font-size:13px;color:var(--sub);line-height:1.6}
+  .demo{background:#fff9db;border:1px solid #ffe066;color:#7a5b00;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px}
+  .hidden{display:none!important}
+  @media (max-width:520px){ .time{width:82px;font-size:13px} .now .title{font-size:24px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="mtgTitle">長官會議行程</h1>
+    <span class="badge" id="badge">連線中…</span>
+  </header>
+
+  <div class="demo hidden" id="demoNote">
+    🧪 目前是<b>示範模式</b>（還沒填 Firebase 設定），只會在這台電腦的不同分頁間同步。
+    開兩個分頁：一個網址後面加 <code>?host=1</code> 當主持人（秘書），另一個當一般同仁，試按「下一場」。
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <section class="card now" id="nowCard">
+    <div class="label" id="nowLabel">長官目前在</div>
+    <div class="title" id="nowTitle">—</div>
+    <div class="meta" id="nowMeta"></div>
+    <div class="chips" id="nowChips"></div>
+    <div class="progress"><i id="bar"></i></div>
+  </section>
+
+  <section class="card hidden" id="hostCtrl">
+    <h2>主持人控制（<span id="ctrlDay"></span>）</h2>
+    <div class="ctrl">
+      <button id="btnPrev">◀ 上一場</button>
+      <button class="primary" id="btnNext">下一場開始 ▶</button>
+    </div>
+    <div class="row2">
+      <button class="ghost" id="btnEnd">■ 今日結束</button>
+      <button class="ghost" id="btnReset">↺ 重設這天</button>
+    </div>
+    <p class="hint" style="margin:10px 0 0">點下面清單任一場，可以直接跳到那一場（插隊、順序對調都可以用）。</p>
+  </section>
+
+  <section class="card mine">
+    <h2>我在等哪一場？</h2>
+    <select id="mineSel"><option value="">選擇你要參加的會議</option></select>
+    <div class="mine-result" id="mineResult"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="listTitle">行程</h2>
+    <ol class="agenda" id="agenda"></ol>
+  </section>
+
+  <section class="card hidden" id="hostEdit">
+    <h2>編輯整週行程</h2>
+    <div class="field">
+      <label>標題</label>
+      <input id="inTitle" placeholder="例：執行長室長官會議行程">
+    </div>
+    <div class="field">
+      <label>行程內容（可直接從排程表複製貼上）</label>
+      <textarea id="inText" spellcheck="false"></textarea>
+    </div>
+    <p class="hint" style="margin-top:0">格式：日期一行（例 <code>12/14 星期一</code>），下面每場一行 <code>0930-1000 會議名稱</code>。儲存後會重新開始計算進度。</p>
+    <div class="row2"><button class="primary" id="btnSave" style="font-size:16px">儲存行程</button></div>
+    <div class="field" style="margin-top:16px">
+      <label>同仁用連結（貼到 LINE 群組，打開就能看，不能操作）</label>
+      <div class="share"><input id="shareUrl" readonly><button class="sm" id="btnCopy">複製</button></div>
+    </div>
+  </section>
+
+  <p class="hint" id="footHint" style="text-align:center"></p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* =========================================================
+   ① 貼上 Firebase 設定（可以沿用 PM 系統那個專案）
+      留空 = 示範模式
+   ========================================================= */
+const FIREBASE_CONFIG = {
+ apiKey: "AIzaSyCBxVJMKPAR-DZu4FYM2cEfoNuS5f5nq0U",
+  authDomain: "pm2026-bc504.firebaseapp.com",
+  projectId: "pm2026-bc504",
+  storageBucket: "pm2026-bc504.firebasestorage.app",
+  messagingSenderId: "763951110625",
+  appId: "1:763951110625:web:89ba5ea09b679b69901aa0"
+};
+const COLLECTION = "meetingQueue";
+/* ========================================================= */
+
+const DEFAULT_TEXT = `12/14 星期一
+0900-0930 常董簽核假勤系統
+0930-1030 集團營運管理週報
+1030-1230 服飾與百貨業績檢討報告
+1330-1430 常董電話會議(百貨)
+1530-1610 商場事業部&百貨彙報
+1610-1640 工總彙報
+1640-1720 董事會秘書&資產管理部主管彙報
+1720-1740 百貨事業部協理彙報
+12/15 星期二
+0930-1100 工總週報
+1100-1130 商場彙報
+1100-1200 營業週報&重點會議
+1400-1500 常董電話會議(服飾)
+1530-1545 DM一校
+1600-1630 艾瑪特行政週報
+1630-1730 艾瑪特營採會議
+1730-1800 艾瑪特重點彙報(副總/姿均/秀蓉)
+12/16 星期三
+0930-1000 財務週報
+1000-1030 資產管理週報
+1030-1045 法務週報
+1045-1105 副執與會商品部會議
+1045-1100 首長會議
+1100-1200 面試
+1300-1430 外部會議(副執)
+1530-1630 商場事業部月會
+1630-1710 商場事業部週報
+1710-1730 招商週報
+1730-1745 紀副總彙報
+1745-1800 林經理彙報
+12/17 星期四
+0930-1000 電商會議
+1000-1040 商品週報
+1040-1120 行銷週報
+1120-1135 劉特助彙報
+1530-1600 資訊週報
+1600-1630 人資週報
+1630-1700 百貨獎金簽核
+1700-1710 設計審圖
+1710-1730 專案設計周報
+12/18 星期五
+1000-1030 管理週報&執行長室週報
+1030-1045 財務曾課長彙報
+1045-1105 各類報表專案提報
+1105-1135 周行程彙報
+1135-1235 劉副總彙報+年度計畫
+1530-1800 機動彙報與巡店`;
+
+const qs = new URLSearchParams(location.search);
+const IS_HOST = qs.get("host") === "1";
+const ROOM = (qs.get("room") || "ceo-office").replace(/[^\w-]/g, "");
+const DEMO = !FIREBASE_CONFIG.apiKey;
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const hhmm = t => t.slice(0,2) + ":" + t.slice(2);
+const fmtClock = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const fmtDur = sec => { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60); return m >= 60 ? Math.floor(m/60)+"時"+pad(m%60)+"分" : m + ":" + pad(sec%60); };
+const todayKey = () => { const d = new Date(); return (d.getMonth()+1) + "/" + d.getDate(); };
+
+/* ---------- 解析貼上的行程文字 ---------- */
+function parseText(text){
+  const days = {}, order = [];
+  let cur = null;
+  text.split(/\r?\n/).forEach(raw => {
+    const line = raw.trim(); if (!line) return;
+    const dm = line.match(/^(\d{1,2})\s*\/\s*(\d{1,2})\s*(.*)$/);
+    const im = line.match(/^(\d{1,2}):?(\d{2})\s*[-~～－]\s*(\d{1,2}):?(\d{2})\s*(.+)$/);
+    if (im){
+      if (!cur) return;
+      days[cur].items.push({ s: pad(im[1]) + im[2], e: pad(im[3]) + im[4], name: im[5].trim() });
+    } else if (dm){
+      cur = (+dm[1]) + "/" + (+dm[2]);
+      if (!days[cur]){ days[cur] = { label: line.replace(/\s+/g," "), items: [], current: -1, startedAt: null }; order.push(cur); }
+    }
+  });
+  return { days, order };
+}
+function toText(st){
+  return st.order.map(k => [st.days[k].label, ...st.days[k].items.map(i => i.s + "-" + i.e + " " + i.name)].join("\n")).join("\n");
+}
+function freshState(){ return { title: "執行長室長官會議行程", ...parseText(DEFAULT_TEXT), updatedAt: 0 }; }
+
+let state = freshState();
+let selDay = null;
+let store;
+
+/* ---------- 儲存層 ---------- */
+function makeFirebaseStore(){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const ref = firebase.firestore().collection(COLLECTION).doc(ROOM);
+  return {
+    subscribe(cb){
+      ref.onSnapshot(snap => {
+        if (snap.exists) cb(snap.data());
+        else if (IS_HOST && !snap.metadata.fromCache) ref.set(freshState());
+        else cb(null);
+      }, err => { setBadge("連線失敗", ""); console.error(err); });
+    },
+    save(s){ return ref.set({ ...s, updatedAt: Date.now() }); }
+  };
+}
+function makeDemoStore(){
+  const KEY = "mq-demo-" + ROOM;
+  const ch = "BroadcastChannel" in window ? new BroadcastChannel(KEY) : null;
+  let cb = () => {};
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch(e){ return null; } };
+  const write = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){} ch && ch.postMessage(s); };
+  window.addEventListener("storage", e => { if (e.key === KEY){ const s = read(); s && cb(s); } });
+  if (ch) ch.onmessage = e => cb(e.data);
+  return {
+    subscribe(f){ cb = f; const s = read(); if (s) f(s); else { const n = freshState(); write(n); f(n); } },
+    save(s){ const n = { ...s, updatedAt: Date.now() }; write(n); cb(n); return Promise.resolve(); }
+  };
+}
+
+/* ---------- 時間計算 ---------- */
+// 把某天的 "0930" 轉成今天的時間戳（只用於「今天」那一天的延誤計算）
+function tsOf(dayKey, hhmmStr){
+  const [m, d] = dayKey.split("/").map(Number);
+  const now = new Date();
+  const dt = new Date(now.getFullYear(), m - 1, d, +hhmmStr.slice(0,2), +hhmmStr.slice(2), 0);
+  return dt.getTime();
+}
+const durMs = it => tsOf("1/1", it.e) - tsOf("1/1", it.s);
+
+// 每場的預估開始時間：不早於原定時間，也不早於前一場的預估結束
+function estimates(dayKey, now){
+  const day = state.days[dayKey]; if (!day) return [];
+  const { items, current, startedAt } = day;
+  const out = items.map(() => null);
+  if (current >= items.length) return out;
+  let prevEnd = 0, from = 0;
+  if (current >= 0){
+    const st = startedAt || now;
+    out[current] = st;
+    prevEnd = Math.max(st + durMs(items[current]), now);  // 超時就以「現在」往後推
+    from = current + 1;
+  }
+  for (let i = from; i < items.length; i++){
+    const sched = tsOf(dayKey, items[i].s);
+    const st = Math.max(sched, prevEnd);
+    out[i] = st;
+    prevEnd = st + durMs(items[i]);
+  }
+  return out;
+}
+
+/* ---------- 畫面 ---------- */
+function setBadge(text, cls){ const b = $("badge"); b.textContent = text; b.className = "badge " + (cls || ""); }
+function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+function renderTabs(){
+  const tabs = $("tabs"); tabs.innerHTML = "";
+  const tk = todayKey();
+  state.order.forEach(k => {
+    const b = el("button", k === selDay ? "on" : "");
+    b.textContent = state.days[k].label.replace(/星期/, "週");
+    if (k === tk){ const s = el("span", "today", "今天"); b.append(s); }
+    b.onclick = () => { selDay = k; $("mineSel").value = ""; render(); };
+    tabs.append(b);
+  });
+}
+
+function render(){
+  if (!state.days[selDay]) selDay = state.days[todayKey()] ? todayKey() : state.order[0];
+  $("mtgTitle").textContent = state.title || "會議行程";
+  renderTabs();
+  const day = state.days[selDay];
+  if (!day){ $("nowTitle").textContent = "尚無行程"; $("agenda").innerHTML = ""; return; }
+  const { items, current } = day;
+  const now = Date.now();
+  const isToday = selDay === todayKey();
+  const est = estimates(selDay, now);
+  const ended = current >= items.length;
+
+  // 大看板
+  const card = $("nowCard");
+  card.classList.toggle("idle", current < 0 || ended);
+  const chips = $("nowChips"); chips.innerHTML = "";
+  if (current < 0){
+    $("nowLabel").textContent = day.label + "｜尚未開始";
+    $("nowTitle").textContent = items.length ? "第一場：" + items[0].name : "這天沒有行程";
+    $("nowMeta").textContent = items.length ? "原定 " + hhmm(items[0].s) + " 開始" : "";
+  } else if (ended){
+    $("nowLabel").textContent = day.label;
+    $("nowTitle").textContent = "今日行程已全部結束 ✓";
+    $("nowMeta").textContent = "";
+  } else {
+    const it = items[current];
+    $("nowLabel").textContent = "長官目前在｜第 " + (current+1) + " / " + items.length + " 場";
+    $("nowTitle").textContent = it.name;
+    $("nowMeta").innerHTML = "";
+    $("nowMeta").append("原定 ", Object.assign(el("b"), { textContent: hhmm(it.s) + "–" + hhmm(it.e) }), "，實際 " + fmtClock(day.startedAt || now) + " 開始");
+    const left = (durMs(it) - (now - (day.startedAt || now))) / 1000;
+    chips.append(el("span", "chip" + (left < 0 ? " over" : ""), left >= 0 ? "預計剩 " + fmtDur(left) : "⚠ 已超時 " + fmtDur(-left)));
+    if (isToday && current + 1 < items.length){
+      const late = Math.round((est[current+1] - tsOf(selDay, items[current+1].s)) / 60000);
+      chips.append(el("span", "chip " + (late > 0 ? "over" : "gray"), late > 0 ? "後面延後約 " + late + " 分" : "後面行程準時"));
+    }
+  }
+  const done = ended ? items.length : Math.max(0, current);
+  $("bar").style.width = (items.length ? done / items.length * 100 : 0) + "%";
+
+  // 清單
+  const watch = $("mineSel").value;
+  $("listTitle").textContent = day.label + " 行程";
+  const ol = $("agenda"); ol.innerHTML = "";
+  items.forEach((it, i) => {
+    const li = el("li", i < current || ended ? "done" : i === current ? "cur" : "");
+    if (watch !== "" && +watch === i) li.classList.add("watch");
+    li.append(el("div", "time", hhmm(it.s) + "–" + hhmm(it.e)));
+    const info = el("div", "info"); info.append(el("div", "t", it.name)); li.append(info);
+    const eta = el("div", "eta");
+    if (i < current || ended) eta.textContent = "已結束";
+    else if (i === current) eta.textContent = "進行中";
+    else if (isToday && current >= 0 && est[i]){
+      const late = Math.round((est[i] - tsOf(selDay, it.s)) / 60000);
+      if (late > 0){ eta.append("預估 " + fmtClock(est[i])); eta.append(el("br")); eta.append(el("span", "late", "延 " + late + " 分")); }
+      else eta.textContent = "準時";
+    }
+    li.append(eta);
+    if (IS_HOST && !ended){
+      li.style.cursor = "pointer";
+      li.onclick = () => { if (confirm("把「" + it.name + "」設為目前進行中？")) goTo(i); };
+    }
+    ol.append(li);
+  });
+
+  renderMine(day, est, isToday);
+  if (IS_HOST){ $("ctrlDay").textContent = day.label; renderShare(); }
+}
+
+function renderMine(day, est, isToday){
+  const sel = $("mineSel");
+  const sig = selDay + "|" + day.items.map(i => i.s + i.name).join("|");
+  if (sel.dataset.sig !== sig){
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">選擇你要參加的會議</option>';
+    day.items.forEach((it, i) => { const o = el("option", "", hhmm(it.s) + " " + it.name); o.value = i; sel.append(o); });
+    sel.dataset.sig = sig;
+    if (keep !== "" && day.items[+keep]) sel.value = keep;
+  }
+  const box = $("mineResult");
+  const v = sel.value;
+  if (v === ""){ box.style.display = "none"; return; }
+  box.style.display = "block"; box.className = "mine-result"; box.innerHTML = "";
+  const i = +v, it = day.items[i], cur = day.current;
+  const line = (...parts) => { const d = el("div"); parts.forEach(p => d.append(p)); box.append(d); return d; };
+  const B = t => el("b", "", t);
+  if (cur >= day.items.length || i < cur){ line("這場已經結束了"); return; }
+  if (i === cur){ box.classList.add("go"); line(B("🔔 現在就是這場！")); line("長官已經在「" + it.name + "」"); return; }
+  if (cur < 0){
+    line("「" + it.name + "」原定 ", B(hhmm(it.s)), " 開始");
+    line(el("span", "small", isToday ? "長官今天還沒開始第一場，開始後會即時更新" : "不是今天的行程，當天會即時更新"));
+    return;
+  }
+  const ahead = i - cur;
+  line("前面還有 ", B(String(ahead)), " 場（含進行中）");
+  if (isToday && est[i]){
+    const late = Math.round((est[i] - tsOf(selDay, it.s)) / 60000);
+    line("原定 " + hhmm(it.s) + "，預估 ", B(fmtClock(est[i])), " 開始");
+    if (late > 0) line(el("span", "small", "目前比原定晚約 " + late + " 分鐘"));
+  }
+  if (ahead === 1){ box.classList.add("go"); line("👉 下一場就是你，可以準備過去了"); }
+}
+
+/* ---------- 主持人 ---------- */
+function goTo(i){
+  const day = state.days[selDay]; if (!day) return;
+  const n = day.items.length;
+  i = Math.max(-1, Math.min(n, i));
+  const next = structuredClone(state);
+  next.days[selDay].current = i;
+  next.days[selDay].startedAt = (i >= 0 && i < n) ? Date.now() : null;
+  store.save(next);
+}
+let editorDirty = false;
+function bindHost(){
+  $("hostCtrl").classList.remove("hidden");
+  $("hostEdit").classList.remove("hidden");
+  $("btnNext").onclick = () => goTo(state.days[selDay].current + 1);
+  $("btnPrev").onclick = () => goTo(state.days[selDay].current - 1);
+  $("btnEnd").onclick = () => { if (confirm("確定這天行程全部結束？")) goTo(state.days[selDay].items.length); };
+  $("btnReset").onclick = () => { if (confirm("把這天重設為「尚未開始」？")) goTo(-1); };
+  ["inTitle","inText"].forEach(id => $(id).addEventListener("input", () => editorDirty = true));
+  $("btnSave").onclick = () => {
+    const parsed = parseText($("inText").value);
+    if (!parsed.order.length){ alert("沒有讀到任何日期，請確認格式（例：12/14 星期一）"); return; }
+    const cnt = parsed.order.reduce((a,k) => a + parsed.days[k].items.length, 0);
+    if (!confirm("讀到 " + parsed.order.length + " 天、" + cnt + " 場會議。儲存後所有進度會重新開始，確定？")) return;
+    store.save({ title: $("inTitle").value.trim() || "會議行程", ...parsed }).then(() => { editorDirty = false; flash($("btnSave"), "已儲存 ✓"); });
+  };
+  $("btnCopy").onclick = () => {
+    const v = $("shareUrl").value;
+    const ok = () => flash($("btnCopy"), "已複製");
+    if (navigator.clipboard) navigator.clipboard.writeText(v).then(ok, () => { $("shareUrl").select(); ok(); });
+    else { $("shareUrl").select(); document.execCommand("copy"); ok(); }
+  };
+}
+function syncEditor(){
+  if (editorDirty) return;
+  $("inTitle").value = state.title || "";
+  $("inText").value = toText(state);
+}
+function flash(btn, t){ const o = btn.textContent; btn.textContent = t; setTimeout(() => btn.textContent = o, 1400); }
+function renderShare(){
+  const u = new URL(location.href); u.searchParams.delete("host"); u.searchParams.set("room", ROOM);
+  $("shareUrl").value = u.toString();
+}
+
+/* ---------- 啟動 ---------- */
+(function init(){
+  try { store = DEMO ? makeDemoStore() : makeFirebaseStore(); }
+  catch(e){ console.error(e); store = makeDemoStore(); }
+  if (DEMO) $("demoNote").classList.remove("hidden");
+  if (IS_HOST) bindHost();
+  $("mineSel").onchange = () => render();
+  const slow = setTimeout(() => setBadge("連線較慢…", ""), 10000);
+  store.subscribe(data => {
+    clearTimeout(slow);
+    if (data && data.days && data.order) state = data;
+    setBadge(IS_HOST ? "主持人" : (DEMO ? "示範模式" : "● 即時同步"), IS_HOST ? "host" : (DEMO ? "" : "live"));
+    if (IS_HOST) syncEditor();
+    render();
+  });
+  setInterval(render, 1000);
+  $("footHint").textContent = IS_HOST ? "你是主持人：按「下一場開始」大家手機就會同步" : "畫面會自動更新，不用重新整理";
+})();
+</script>
+</body>
+</html>
