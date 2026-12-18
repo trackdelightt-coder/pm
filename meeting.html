@@ -4,11 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>長官會議叫號</title>
+<meta name="description" content="長官現在開到哪一場？點進來看即時進度與預估時間">
+<meta property="og:title" content="長官會議叫號">
+<meta property="og:description" content="長官現在開到哪一場？點進來看即時進度與預估時間">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_TW">
 <style>
   :root{
     --bg:#f6f4f0; --card:#fff; --ink:#1f2328; --sub:#6b7280; --line:#e7e3dc;
     --accent:#d9480f; --accent-soft:#fff1e8; --ok:#2f9e44; --ok-soft:#ebfbee;
-    --warn:#e03131; --warn-soft:#fff5f5; --done:#adb5bd; --r:16px;
+    --warn:#e03131; --warn-soft:#fff5f5; --done:#adb5bd; --blue:#1c7ed6; --blue-soft:#e7f5ff; --r:16px;
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink);
@@ -26,6 +31,9 @@
   .tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
   .tabs button .today{font-size:11px;margin-left:4px;color:var(--accent)}
   .tabs button.on .today{color:#ffc9a8}
+
+  .notice{background:var(--warn-soft);border:1px solid #ffc9c9;color:var(--warn);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-weight:600;line-height:1.5}
+  .notice .small{display:block;font-weight:400;font-size:13px;color:#c92a2a;margin-top:2px}
 
   .now{text-align:center;padding:22px 18px 20px}
   .now .label{font-size:14px;color:var(--sub);letter-spacing:.1em}
@@ -48,38 +56,68 @@
   .mine-result .small{font-size:13px;color:var(--sub)}
 
   h2{font-size:15px;margin:0 0 10px;color:var(--sub);font-weight:600}
+  h3{font-size:13px;margin:16px 0 8px;color:var(--sub);font-weight:600}
   ol.agenda{list-style:none;margin:0;padding:0}
   ol.agenda li{display:flex;align-items:center;gap:12px;padding:11px 6px;border-bottom:1px solid var(--line)}
   ol.agenda li:last-child{border-bottom:0}
   .time{width:96px;flex:none;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
   .info{flex:1;min-width:0}
   .info .t{font-weight:600;overflow-wrap:anywhere}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:2px;font-weight:700}
+  .tag.temp{background:var(--blue-soft);color:var(--blue)}
+  .tag.cancel{background:var(--line);color:var(--sub)}
   .eta{font-size:13px;color:var(--sub);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
   .eta .late{color:var(--warn);font-weight:700}
   li.done .time,li.done .t{color:var(--done)}
   li.done .t{text-decoration:line-through}
+  li.cancelled .time,li.cancelled .t{color:var(--done)}
+  li.cancelled .t{text-decoration:line-through}
   li.cur{background:var(--accent-soft);border-radius:12px;border-bottom-color:transparent}
   li.cur .time{color:var(--accent)}
   li.cur .eta{color:var(--accent);font-weight:700}
-  li.watch .t::after{content:" ⭐";}
+  li.watch .t::before{content:"⭐ ";}
+  li.clickable{cursor:pointer}
+  li.clickable:hover{background:#faf8f5}
+  li.cur.clickable:hover{background:var(--accent-soft)}
 
   .ctrl{display:grid;grid-template-columns:1fr 2fr;gap:10px}
   button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:12px 14px;cursor:pointer;font-weight:600}
   button:active{transform:scale(.98)}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:18px}
+  button.blue{background:var(--blue);border-color:var(--blue);color:#fff}
   button.ghost{background:transparent}
-  button.sm{padding:6px 10px;font-size:13px;border-radius:9px}
-  .row2{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+  button.sm{padding:8px 12px;font-size:14px;border-radius:10px}
+  button.danger{color:var(--warn)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .row2{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   .row2 button{flex:1}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+  .btnrow button{flex:1;min-width:70px}
   input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);width:100%}
   textarea{min-height:260px;font-size:14px;line-height:1.6;font-family:ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace}
-  .field{margin-bottom:10px}
+  .field{margin-bottom:12px}
   .field label{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
   .share{display:flex;gap:8px;align-items:center}
   .share input{font-size:13px;color:var(--sub)}
   .hint{font-size:13px;color:var(--sub);line-height:1.6}
   .demo{background:#fff9db;border:1px solid #ffe066;color:#7a5b00;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px}
   .hidden{display:none!important}
+
+  /* 彈出視窗 */
+  .mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+  .sheet{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+  @media (min-width:600px){ .mask{align-items:center} .sheet{border-radius:20px} }
+  .sheet h4{margin:0 0 4px;font-size:18px}
+  .sheet .sub{color:var(--sub);font-size:14px;margin-bottom:16px}
+  .sheet .list{display:flex;flex-direction:column;gap:8px}
+  .sheet .list button{text-align:left}
+  .seg{display:flex;flex-direction:column;gap:8px}
+  .seg label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;font-size:15px}
+  .seg input{width:auto;margin-top:3px}
+  .seg small{display:block;color:var(--sub);font-size:13px}
+  .quick{display:flex;gap:6px;margin-top:6px}
+  .quick button{flex:1;padding:6px;font-size:13px;border-radius:9px}
+
   @media (max-width:520px){ .time{width:82px;font-size:13px} .now .title{font-size:24px} }
 </style>
 </head>
@@ -90,12 +128,11 @@
     <span class="badge" id="badge">連線中…</span>
   </header>
 
-  <div class="demo hidden" id="demoNote">
-    🧪 目前是<b>示範模式</b>（還沒填 Firebase 設定），只會在這台電腦的不同分頁間同步。
-    開兩個分頁：一個網址後面加 <code>?host=1</code> 當主持人（秘書），另一個當一般同仁，試按「下一場」。
-  </div>
+  <div class="demo hidden" id="demoNote"></div>
 
   <div class="tabs" id="tabs"></div>
+
+  <div class="notice hidden" id="notice"></div>
 
   <section class="card now" id="nowCard">
     <div class="label" id="nowLabel">長官目前在</div>
@@ -105,17 +142,36 @@
     <div class="progress"><i id="bar"></i></div>
   </section>
 
+  <!-- 主持人控制 -->
   <section class="card hidden" id="hostCtrl">
     <h2>主持人控制（<span id="ctrlDay"></span>）</h2>
     <div class="ctrl">
       <button id="btnPrev">◀ 上一場</button>
       <button class="primary" id="btnNext">下一場開始 ▶</button>
     </div>
-    <div class="row2">
-      <button class="ghost" id="btnEnd">■ 今日結束</button>
-      <button class="ghost" id="btnReset">↺ 重設這天</button>
+
+    <h3>⏱ 目前這場延長</h3>
+    <div class="btnrow">
+      <button class="sm" data-extend="5">+5 分</button>
+      <button class="sm" data-extend="10">+10 分</button>
+      <button class="sm" data-extend="15">+15 分</button>
+      <button class="sm" data-extend="30">+30 分</button>
     </div>
-    <p class="hint" style="margin:10px 0 0">點下面清單任一場，可以直接跳到那一場（插隊、順序對調都可以用）。</p>
+
+    <h3>⏸ 後面全部延後（長官外出、還沒到…）</h3>
+    <div class="btnrow">
+      <button class="sm" id="btnDelay">設定延後…</button>
+      <button class="sm ghost" id="btnDelayClear">取消延後</button>
+    </div>
+
+    <h3>➕ 臨時插入</h3>
+    <button class="blue" id="btnInsert" style="width:100%">插入臨時會議</button>
+
+    <div class="row2" style="margin-top:16px">
+      <button class="ghost" id="btnEnd">■ 今日結束</button>
+      <button class="ghost danger" id="btnReset">↺ 重設這天</button>
+    </div>
+    <p class="hint" style="margin:10px 0 0">👇 點下面行程中的任一場，可以：跳到那場、往後移、取消。</p>
   </section>
 
   <section class="card mine">
@@ -139,7 +195,11 @@
       <label>行程內容（可直接從排程表複製貼上）</label>
       <textarea id="inText" spellcheck="false"></textarea>
     </div>
-    <p class="hint" style="margin-top:0">格式：日期一行（例 <code>12/14 星期一</code>），下面每場一行 <code>0930-1000 會議名稱</code>。儲存後會重新開始計算進度。</p>
+    <p class="hint" style="margin-top:0">
+      格式：日期一行（例 <code>12/14 星期一</code>），下面每場一行 <code>0930-1000 會議名稱</code>。<br>
+      臨時會議會寫成 <code>+15 會議名稱</code>（15＝分鐘）。名稱前加 <code>x </code> 代表已取消。<br>
+      儲存時會保留每天「目前進行到哪一場」。
+    </p>
     <div class="row2"><button class="primary" id="btnSave" style="font-size:16px">儲存行程</button></div>
     <div class="field" style="margin-top:16px">
       <label>同仁用連結（貼到 LINE 群組，打開就能看，不能操作）</label>
@@ -150,6 +210,8 @@
   <p class="hint" id="footHint" style="text-align:center"></p>
 </div>
 
+<div class="mask hidden" id="mask"><div class="sheet" id="sheet"></div></div>
+
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
@@ -158,12 +220,12 @@
       留空 = 示範模式
    ========================================================= */
 const FIREBASE_CONFIG = {
- apiKey: "AIzaSyCBxVJMKPAR-DZu4FYM2cEfoNuS5f5nq0U",
-  authDomain: "pm2026-bc504.firebaseapp.com",
-  projectId: "pm2026-bc504",
-  storageBucket: "pm2026-bc504.firebasestorage.app",
-  messagingSenderId: "763951110625",
-  appId: "1:763951110625:web:89ba5ea09b679b69901aa0"
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
 };
 const COLLECTION = "meetingQueue";
 /* ========================================================= */
@@ -223,31 +285,39 @@ const ROOM = (qs.get("room") || "ceo-office").replace(/[^\w-]/g, "");
 const DEMO = !FIREBASE_CONFIG.apiKey;
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
-const hhmm = t => t.slice(0,2) + ":" + t.slice(2);
+const hhmm = t => t ? t.slice(0,2) + ":" + t.slice(2) : "";
 const fmtClock = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const fmtDur = sec => { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec/60); return m >= 60 ? Math.floor(m/60)+"時"+pad(m%60)+"分" : m + ":" + pad(sec%60); };
 const todayKey = () => { const d = new Date(); return (d.getMonth()+1) + "/" + d.getDate(); };
+const uid = () => Math.random().toString(36).slice(2, 9);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
-/* ---------- 解析貼上的行程文字 ---------- */
+/* ---------- 行程文字 <-> 資料 ---------- */
 function parseText(text){
   const days = {}, order = [];
   let cur = null;
   text.split(/\r?\n/).forEach(raw => {
-    const line = raw.trim(); if (!line) return;
-    const dm = line.match(/^(\d{1,2})\s*\/\s*(\d{1,2})\s*(.*)$/);
+    let line = raw.trim(); if (!line) return;
+    let cancel = false;
+    if (/^x\s+/i.test(line)){ cancel = true; line = line.replace(/^x\s+/i, ""); }
     const im = line.match(/^(\d{1,2}):?(\d{2})\s*[-~～－]\s*(\d{1,2}):?(\d{2})\s*(.+)$/);
-    if (im){
-      if (!cur) return;
-      days[cur].items.push({ s: pad(im[1]) + im[2], e: pad(im[3]) + im[4], name: im[5].trim() });
-    } else if (dm){
+    const tm = line.match(/^\+\s*(\d+)\s+(.+)$/);
+    const dm = line.match(/^(\d{1,2})\s*\/\s*(\d{1,2})\s*(.*)$/);
+    if (im && cur){
+      days[cur].items.push({ id: uid(), s: pad(im[1]) + im[2], e: pad(im[3]) + im[4], name: im[5].trim(), cancel });
+    } else if (tm && cur){
+      days[cur].items.push({ id: uid(), temp: true, min: Math.max(1, +tm[1]), name: tm[2].trim(), cancel });
+    } else if (dm && !im){
       cur = (+dm[1]) + "/" + (+dm[2]);
-      if (!days[cur]){ days[cur] = { label: line.replace(/\s+/g," "), items: [], current: -1, startedAt: null }; order.push(cur); }
+      if (!days[cur]){ days[cur] = { label: line.replace(/\s+/g," "), items: [], current: -1, startedAt: null, extra: 0, delay: 0 }; order.push(cur); }
     }
   });
   return { days, order };
 }
 function toText(st){
-  return st.order.map(k => [st.days[k].label, ...st.days[k].items.map(i => i.s + "-" + i.e + " " + i.name)].join("\n")).join("\n");
+  return st.order.map(k => [st.days[k].label, ...st.days[k].items.map(i =>
+    (i.cancel ? "x " : "") + (i.temp ? "+" + i.min + " " + i.name : i.s + "-" + i.e + " " + i.name)
+  )].join("\n")).join("\n");
 }
 function freshState(){ return { title: "執行長室長官會議行程", ...parseText(DEFAULT_TEXT), updatedAt: 0 }; }
 
@@ -271,7 +341,7 @@ function makeFirebaseStore(){
   };
 }
 function makeDemoStore(){
-  const KEY = "mq-demo-" + ROOM;
+  const KEY = "mq-demo-v3-" + ROOM;
   const ch = "BroadcastChannel" in window ? new BroadcastChannel(KEY) : null;
   let cb = () => {};
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch(e){ return null; } };
@@ -283,42 +353,58 @@ function makeDemoStore(){
     save(s){ const n = { ...s, updatedAt: Date.now() }; write(n); cb(n); return Promise.resolve(); }
   };
 }
+// 修改某天並存檔
+function editDay(fn){
+  const next = structuredClone(state);
+  fn(next.days[selDay]);
+  return store.save(next);
+}
 
 /* ---------- 時間計算 ---------- */
-// 把某天的 "0930" 轉成今天的時間戳（只用於「今天」那一天的延誤計算）
-function tsOf(dayKey, hhmmStr){
+function tsOf(dayKey, t){
   const [m, d] = dayKey.split("/").map(Number);
   const now = new Date();
-  const dt = new Date(now.getFullYear(), m - 1, d, +hhmmStr.slice(0,2), +hhmmStr.slice(2), 0);
-  return dt.getTime();
+  return new Date(now.getFullYear(), m - 1, d, +t.slice(0,2), +t.slice(2), 0).getTime();
 }
-const durMs = it => tsOf("1/1", it.e) - tsOf("1/1", it.s);
+const durMs = it => it.temp ? it.min * 60000 : (tsOf("1/1", it.e) - tsOf("1/1", it.s));
+const live = (day, i) => day.items[i] && !day.items[i].cancel;
+const nextLive = (day, i) => { for (let j = i + 1; j < day.items.length; j++) if (live(day, j)) return j; return day.items.length; };
+const prevLive = (day, i) => { for (let j = Math.min(i, day.items.length) - 1; j >= 0; j--) if (live(day, j)) return j; return -1; };
 
-// 每場的預估開始時間：不早於原定時間，也不早於前一場的預估結束
+// 每場的預估開始時間
+//  - 原定時間 + 整體延後，不早於前一場的預估結束
+//  - 臨時會議沒有原定時間，緊接前一場
+//  - 目前這場：開始時間 + 原長度 + 延長；超時就從「現在」往後推
 function estimates(dayKey, now){
   const day = state.days[dayKey]; if (!day) return [];
   const { items, current, startedAt } = day;
+  const extra = (day.extra || 0) * 60000, delay = (day.delay || 0) * 60000;
   const out = items.map(() => null);
   if (current >= items.length) return out;
   let prevEnd = 0, from = 0;
   if (current >= 0){
     const st = startedAt || now;
     out[current] = st;
-    prevEnd = Math.max(st + durMs(items[current]), now);  // 超時就以「現在」往後推
+    prevEnd = Math.max(st + durMs(items[current]) + extra, now);
     from = current + 1;
   }
   for (let i = from; i < items.length; i++){
-    const sched = tsOf(dayKey, items[i].s);
+    const it = items[i];
+    if (it.cancel) continue;
+    const sched = it.temp ? 0 : tsOf(dayKey, it.s) + delay;
     const st = Math.max(sched, prevEnd);
     out[i] = st;
-    prevEnd = st + durMs(items[i]);
+    prevEnd = st + durMs(it);
   }
   return out;
 }
+// 跟原定比晚幾分（臨時會議沒有原定時間 → null）
+function lateMin(dayKey, it, est){ return it.temp || !est ? null : Math.round((est - tsOf(dayKey, it.s)) / 60000); }
+const isCont = it => /（續）$/.test(it.name);
+function timeLabel(it){ return it.temp ? (isCont(it) ? "續 " : "臨時 ") + it.min + "分" : hhmm(it.s) + "–" + hhmm(it.e); }
 
 /* ---------- 畫面 ---------- */
 function setBadge(text, cls){ const b = $("badge"); b.textContent = text; b.className = "badge " + (cls || ""); }
-function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 
 function renderTabs(){
   const tabs = $("tabs"); tabs.innerHTML = "";
@@ -326,8 +412,8 @@ function renderTabs(){
   state.order.forEach(k => {
     const b = el("button", k === selDay ? "on" : "");
     b.textContent = state.days[k].label.replace(/星期/, "週");
-    if (k === tk){ const s = el("span", "today", "今天"); b.append(s); }
-    b.onclick = () => { selDay = k; $("mineSel").value = ""; render(); };
+    if (k === tk) b.append(el("span", "today", "今天"));
+    b.onclick = () => { selDay = k; render(); };
     tabs.append(b);
   });
 }
@@ -344,122 +430,294 @@ function render(){
   const est = estimates(selDay, now);
   const ended = current >= items.length;
 
+  // 延後公告
+  const nt = $("notice");
+  if (day.delay > 0 && !ended){
+    nt.classList.remove("hidden"); nt.innerHTML = "";
+    nt.append("📢 長官後面行程整體延後 " + day.delay + " 分鐘");
+    if (day.delayNote) nt.append(el("span", "small", day.delayNote));
+  } else nt.classList.add("hidden");
+
   // 大看板
-  const card = $("nowCard");
-  card.classList.toggle("idle", current < 0 || ended);
+  $("nowCard").classList.toggle("idle", current < 0 || ended);
   const chips = $("nowChips"); chips.innerHTML = "";
   if (current < 0){
+    const first = nextLive(day, -1);
     $("nowLabel").textContent = day.label + "｜尚未開始";
-    $("nowTitle").textContent = items.length ? "第一場：" + items[0].name : "這天沒有行程";
-    $("nowMeta").textContent = items.length ? "原定 " + hhmm(items[0].s) + " 開始" : "";
+    $("nowTitle").textContent = items[first] ? "第一場：" + items[first].name : "這天沒有行程";
+    $("nowMeta").textContent = items[first] ? (items[first].temp ? "臨時會議" : "原定 " + hhmm(items[first].s) + " 開始") + (isToday && est[first] && lateMin(selDay, items[first], est[first]) > 0 ? "，預估 " + fmtClock(est[first]) : "") : "";
   } else if (ended){
     $("nowLabel").textContent = day.label;
     $("nowTitle").textContent = "今日行程已全部結束 ✓";
     $("nowMeta").textContent = "";
   } else {
     const it = items[current];
-    $("nowLabel").textContent = "長官目前在｜第 " + (current+1) + " / " + items.length + " 場";
-    $("nowTitle").textContent = it.name;
+    const liveCount = items.filter(x => !x.cancel).length;
+    const pos = items.slice(0, current + 1).filter(x => !x.cancel).length;
+    $("nowLabel").textContent = "長官目前在｜第 " + pos + " / " + liveCount + " 場";
+    $("nowTitle").textContent = it.name + (it.temp && !isCont(it) ? "（臨時）" : "");
     $("nowMeta").innerHTML = "";
-    $("nowMeta").append("原定 ", Object.assign(el("b"), { textContent: hhmm(it.s) + "–" + hhmm(it.e) }), "，實際 " + fmtClock(day.startedAt || now) + " 開始");
-    const left = (durMs(it) - (now - (day.startedAt || now))) / 1000;
+    if (!it.temp) $("nowMeta").append("原定 ", Object.assign(el("b"), { textContent: hhmm(it.s) + "–" + hhmm(it.e) }), "，");
+    $("nowMeta").append("實際 " + fmtClock(day.startedAt || now) + " 開始");
+    const left = (durMs(it) + (day.extra||0)*60000 - (now - (day.startedAt || now))) / 1000;
     chips.append(el("span", "chip" + (left < 0 ? " over" : ""), left >= 0 ? "預計剩 " + fmtDur(left) : "⚠ 已超時 " + fmtDur(-left)));
-    if (isToday && current + 1 < items.length){
-      const late = Math.round((est[current+1] - tsOf(selDay, items[current+1].s)) / 60000);
-      chips.append(el("span", "chip " + (late > 0 ? "over" : "gray"), late > 0 ? "後面延後約 " + late + " 分" : "後面行程準時"));
+    if (day.extra) chips.append(el("span", "chip gray", "已延長 " + day.extra + " 分"));
+    const nx = nextLive(day, current);
+    if (isToday && items[nx]){
+      const late = lateMin(selDay, items[nx], est[nx]);
+      if (late != null) chips.append(el("span", "chip " + (late > 0 ? "over" : "gray"), late > 0 ? "後面延後約 " + late + " 分" : "後面行程準時"));
+      else chips.append(el("span", "chip gray", "下一場預估 " + fmtClock(est[nx])));
     }
   }
-  const done = ended ? items.length : Math.max(0, current);
-  $("bar").style.width = (items.length ? done / items.length * 100 : 0) + "%";
+  const liveIdx = items.map((x,i) => i).filter(i => !items[i].cancel);
+  const doneN = ended ? liveIdx.length : liveIdx.filter(i => i < current).length;
+  $("bar").style.width = (liveIdx.length ? doneN / liveIdx.length * 100 : 0) + "%";
 
   // 清單
   const watch = $("mineSel").value;
   $("listTitle").textContent = day.label + " 行程";
   const ol = $("agenda"); ol.innerHTML = "";
   items.forEach((it, i) => {
-    const li = el("li", i < current || ended ? "done" : i === current ? "cur" : "");
-    if (watch !== "" && +watch === i) li.classList.add("watch");
-    li.append(el("div", "time", hhmm(it.s) + "–" + hhmm(it.e)));
-    const info = el("div", "info"); info.append(el("div", "t", it.name)); li.append(info);
+    const cls = it.cancel ? "cancelled" : (i < current || ended) ? "done" : i === current ? "cur" : "";
+    const li = el("li", cls);
+    if (watch && watch === it.id) li.classList.add("watch");
+    li.append(el("div", "time", timeLabel(it)));
+    const info = el("div", "info"); const t = el("div", "t", it.name);
+    if (it.temp) t.append(el("span", "tag temp", isCont(it) ? "續開" : "臨時"));
+    if (it.cancel) t.append(el("span", "tag cancel", "取消"));
+    info.append(t); li.append(info);
     const eta = el("div", "eta");
-    if (i < current || ended) eta.textContent = "已結束";
+    if (it.cancel) eta.textContent = "";
+    else if (i < current || ended) eta.textContent = "已結束";
     else if (i === current) eta.textContent = "進行中";
-    else if (isToday && current >= 0 && est[i]){
-      const late = Math.round((est[i] - tsOf(selDay, it.s)) / 60000);
-      if (late > 0){ eta.append("預估 " + fmtClock(est[i])); eta.append(el("br")); eta.append(el("span", "late", "延 " + late + " 分")); }
-      else eta.textContent = "準時";
+    else if (isToday && est[i]){
+      const late = lateMin(selDay, it, est[i]);
+      if (late == null) eta.textContent = "預估 " + fmtClock(est[i]);
+      else if (late > 0){ eta.append("預估 " + fmtClock(est[i])); eta.append(el("br")); eta.append(el("span", "late", "延 " + late + " 分")); }
+      else if (current >= 0 || day.delay) eta.textContent = "準時";
     }
     li.append(eta);
-    if (IS_HOST && !ended){
-      li.style.cursor = "pointer";
-      li.onclick = () => { if (confirm("把「" + it.name + "」設為目前進行中？")) goTo(i); };
-    }
+    if (IS_HOST){ li.classList.add("clickable"); li.onclick = () => itemMenu(i); }
     ol.append(li);
   });
 
   renderMine(day, est, isToday);
-  if (IS_HOST){ $("ctrlDay").textContent = day.label; renderShare(); }
+  if (IS_HOST){
+    $("ctrlDay").textContent = day.label;
+    $("btnDelayClear").disabled = !day.delay;
+    document.querySelectorAll("[data-extend]").forEach(b => b.disabled = current < 0 || ended);
+    renderShare();
+  }
 }
 
 function renderMine(day, est, isToday){
   const sel = $("mineSel");
-  const sig = selDay + "|" + day.items.map(i => i.s + i.name).join("|");
+  const sig = selDay + "|" + day.items.map(i => i.id + i.name + (i.cancel?1:0)).join("|");
   if (sel.dataset.sig !== sig){
     const keep = sel.value;
     sel.innerHTML = '<option value="">選擇你要參加的會議</option>';
-    day.items.forEach((it, i) => { const o = el("option", "", hhmm(it.s) + " " + it.name); o.value = i; sel.append(o); });
+    day.items.forEach(it => {
+      const o = el("option", "", (it.temp ? "（臨時）" : hhmm(it.s) + " ") + it.name + (it.cancel ? "（已取消）" : ""));
+      o.value = it.id; sel.append(o);
+    });
     sel.dataset.sig = sig;
-    if (keep !== "" && day.items[+keep]) sel.value = keep;
+    sel.value = day.items.some(i => i.id === keep) ? keep : "";
   }
   const box = $("mineResult");
   const v = sel.value;
-  if (v === ""){ box.style.display = "none"; return; }
+  const i = day.items.findIndex(x => x.id === v);
+  if (i < 0){ box.style.display = "none"; return; }
   box.style.display = "block"; box.className = "mine-result"; box.innerHTML = "";
-  const i = +v, it = day.items[i], cur = day.current;
+  const it = day.items[i], cur = day.current;
   const line = (...parts) => { const d = el("div"); parts.forEach(p => d.append(p)); box.append(d); return d; };
   const B = t => el("b", "", t);
+  if (it.cancel){ line("這場已經", B("取消"), "了"); return; }
   if (cur >= day.items.length || i < cur){ line("這場已經結束了"); return; }
   if (i === cur){ box.classList.add("go"); line(B("🔔 現在就是這場！")); line("長官已經在「" + it.name + "」"); return; }
+  let ahead = 0;
+  for (let j = Math.max(cur, 0); j < i; j++) if (live(day, j)) ahead++;
   if (cur < 0){
-    line("「" + it.name + "」原定 ", B(hhmm(it.s)), " 開始");
+    line("「" + it.name + "」" + (it.temp ? "是臨時加的會議" : "原定 "), it.temp ? "" : B(hhmm(it.s)), it.temp ? "" : " 開始");
+    if (isToday && est[i] && (day.delay || it.temp)) line("預估 ", B(fmtClock(est[i])), " 開始");
     line(el("span", "small", isToday ? "長官今天還沒開始第一場，開始後會即時更新" : "不是今天的行程，當天會即時更新"));
     return;
   }
-  const ahead = i - cur;
   line("前面還有 ", B(String(ahead)), " 場（含進行中）");
   if (isToday && est[i]){
-    const late = Math.round((est[i] - tsOf(selDay, it.s)) / 60000);
-    line("原定 " + hhmm(it.s) + "，預估 ", B(fmtClock(est[i])), " 開始");
+    const late = lateMin(selDay, it, est[i]);
+    line(it.temp ? "" : "原定 " + hhmm(it.s) + "，", "預估 ", B(fmtClock(est[i])), " 開始");
     if (late > 0) line(el("span", "small", "目前比原定晚約 " + late + " 分鐘"));
   }
   if (ahead === 1){ box.classList.add("go"); line("👉 下一場就是你，可以準備過去了"); }
 }
 
-/* ---------- 主持人 ---------- */
-function goTo(i){
-  const day = state.days[selDay]; if (!day) return;
-  const n = day.items.length;
-  i = Math.max(-1, Math.min(n, i));
-  const next = structuredClone(state);
-  next.days[selDay].current = i;
-  next.days[selDay].startedAt = (i >= 0 && i < n) ? Date.now() : null;
-  store.save(next);
+/* ---------- 彈出視窗 ---------- */
+function openSheet(build){
+  const sh = $("sheet"); sh.innerHTML = ""; build(sh);
+  $("mask").classList.remove("hidden");
 }
+function closeSheet(){ $("mask").classList.add("hidden"); }
+$("mask").addEventListener("click", e => { if (e.target.id === "mask") closeSheet(); });
+
+/* ---------- 主持人動作 ---------- */
+function goTo(i){
+  return editDay(d => {
+    const n = d.items.length;
+    i = Math.max(-1, Math.min(n, i));
+    d.current = i;
+    d.startedAt = (i >= 0 && i < n) ? Date.now() : null;
+    d.extra = 0;
+    if (i >= 0 && i < n) d.delay = 0;  // 長官已經開始開了，之後依實際時間往後推，不再另外延後
+    if (i >= 0 && i < n && d.items[i].cancel) d.items[i].cancel = false;
+  });
+}
+
+function itemMenu(i){
+  const day = state.days[selDay], it = day.items[i];
+  openSheet(sh => {
+    sh.append(el("h4", "", it.name));
+    sh.append(el("div", "sub", timeLabel(it) + (it.cancel ? "・已取消" : "")));
+    const list = el("div", "list");
+    const add = (txt, fn, cls) => { const b = el("button", cls || "", txt); b.onclick = () => { closeSheet(); fn(); }; list.append(b); };
+    if (i !== day.current && !it.cancel) add("▶ 現在開始這場", () => goTo(i));
+    if (i > day.current && !it.cancel){
+      const nx = nextLive(day, i);
+      if (nx < day.items.length) add("↓ 往後移一場（和下一場對調）", () => editDay(d => { const [x] = d.items.splice(i, 1); d.items.splice(nx, 0, x); }));
+      if (day.current >= 0 && i !== nextLive(day, day.current)) add("⤴ 移到下一場（插隊）", () => editDay(d => { const [x] = d.items.splice(i, 1); d.items.splice(d.current + 1, 0, x); }));
+    }
+    if (it.temp) add("✏️ 修改時長", () => {
+      const v = prompt("這場臨時會議要幾分鐘？", it.min);
+      if (v && +v > 0) editDay(d => { d.items[i].min = Math.round(+v); });
+    });
+    if (it.cancel) add("↩ 恢復這場", () => editDay(d => { d.items[i].cancel = false; }));
+    else if (i !== day.current) add("✕ 取消這場", () => editDay(d => { d.items[i].cancel = true; }), "danger");
+    if (it.temp && i !== day.current) add("🗑 刪除這場臨時會議", () => editDay(d => { d.items.splice(i, 1); if (d.current > i) d.current--; }), "danger");
+    add("關閉", () => {}, "ghost");
+    sh.append(list);
+  });
+}
+
+function insertSheet(){
+  const day = state.days[selDay];
+  const started = day.current >= 0 && day.current < day.items.length;
+  openSheet(sh => {
+    sh.append(el("h4", "", "插入臨時會議"));
+    sh.append(el("div", "sub", "插入後，後面的預估時間會自動往後推"));
+    const f1 = el("div", "field"); f1.append(el("label", "", "會議名稱"));
+    const name = el("input"); name.placeholder = "例：○○協理臨時彙報"; f1.append(name); sh.append(f1);
+    const f2 = el("div", "field"); f2.append(el("label", "", "預估幾分鐘"));
+    const min = el("input"); min.type = "number"; min.min = 1; min.value = 15; f2.append(min);
+    const q = el("div", "quick");
+    [5,10,15,20,30].forEach(m => { const b = el("button", "", m + " 分"); b.onclick = () => min.value = m; q.append(b); });
+    f2.append(q); sh.append(f2);
+    const f3 = el("div", "field"); f3.append(el("label", "", "什麼時候開"));
+    const seg = el("div", "seg");
+    const opt = (val, title, desc, checked) => {
+      const l = el("label"); const r = el("input"); r.type = "radio"; r.name = "pos"; r.value = val; r.checked = !!checked;
+      const s = el("span"); s.append(title); s.append(el("small", "", desc)); l.append(r, s); seg.append(l);
+    };
+    opt("next", "排在下一場", started ? "目前這場結束後就開" : "排在第一場", true);
+    opt("now", "現在立刻開始", started ? "目前這場中斷，剩下的排到臨時會議後面再繼續" : "直接開始這場");
+    f3.append(seg); sh.append(f3);
+    const row = el("div", "row2");
+    const cancel = el("button", "ghost", "取消"); cancel.onclick = closeSheet;
+    const ok = el("button", "primary", "插入"); ok.style.fontSize = "16px";
+    ok.onclick = () => {
+      const nm = name.value.trim(); const m = Math.round(+min.value);
+      if (!nm){ name.focus(); return; }
+      if (!(m > 0)){ min.focus(); return; }
+      const pos = sh.querySelector('input[name="pos"]:checked').value;
+      closeSheet();
+      editDay(d => {
+        const temp = { id: uid(), temp: true, min: m, name: nm, cancel: false };
+        const n = d.items.length;
+        const isStarted = d.current >= 0 && d.current < n;
+        if (pos === "now"){
+          if (isStarted){
+            // 目前這場中斷：剩餘時間變成一場接在臨時會議後面
+            const curIt = d.items[d.current];
+            const used = (Date.now() - (d.startedAt || Date.now())) / 60000;
+            const remain = Math.max(5, Math.round(durMs(curIt) / 60000 + (d.extra||0) - used));
+            const rest = { id: uid(), temp: true, min: remain, name: curIt.name + "（續）", cancel: false };
+            d.items.splice(d.current + 1, 0, temp, rest);
+            d.current = d.current + 1;
+          } else {
+            const at = d.current < 0 ? 0 : n;
+            d.items.splice(at, 0, temp);
+            d.current = at;
+          }
+          d.startedAt = Date.now(); d.extra = 0; d.delay = 0;
+        } else {
+          const at = isStarted ? d.current + 1 : (d.current < 0 ? 0 : n);
+          d.items.splice(at, 0, temp);
+        }
+      });
+    };
+    row.append(cancel, ok); sh.append(row);
+    setTimeout(() => name.focus(), 50);
+  });
+}
+
+function delaySheet(){
+  const day = state.days[selDay];
+  openSheet(sh => {
+    sh.append(el("h4", "", "後面行程整體延後"));
+    sh.append(el("div", "sub", "例如長官外出還沒回來、午休延長。同仁畫面最上面會出現延後公告，長官開始下一場後自動解除。"));
+    const f1 = el("div", "field"); f1.append(el("label", "", "延後幾分鐘"));
+    const min = el("input"); min.type = "number"; min.min = 1; min.value = day.delay || 30; f1.append(min);
+    const q = el("div", "quick");
+    [10,15,30,45,60].forEach(m => { const b = el("button", "", m + " 分"); b.onclick = () => min.value = m; q.append(b); });
+    f1.append(q); sh.append(f1);
+    const f2 = el("div", "field"); f2.append(el("label", "", "原因（選填，會顯示給大家看）"));
+    const note = el("input"); note.placeholder = "例：長官外出巡店，約 15:30 回來"; note.value = day.delayNote || ""; f2.append(note); sh.append(f2);
+    const row = el("div", "row2");
+    const cancel = el("button", "ghost", "取消"); cancel.onclick = closeSheet;
+    const ok = el("button", "primary", "確定延後"); ok.style.fontSize = "16px";
+    ok.onclick = () => {
+      const m = Math.round(+min.value); if (!(m > 0)){ min.focus(); return; }
+      closeSheet();
+      editDay(d => { d.delay = m; d.delayNote = note.value.trim(); });
+    };
+    row.append(cancel, ok); sh.append(row);
+  });
+}
+
 let editorDirty = false;
 function bindHost(){
   $("hostCtrl").classList.remove("hidden");
   $("hostEdit").classList.remove("hidden");
-  $("btnNext").onclick = () => goTo(state.days[selDay].current + 1);
-  $("btnPrev").onclick = () => goTo(state.days[selDay].current - 1);
+  $("btnNext").onclick = () => { const d = state.days[selDay]; goTo(nextLive(d, d.current)); };
+  $("btnPrev").onclick = () => { const d = state.days[selDay]; goTo(prevLive(d, d.current)); };
   $("btnEnd").onclick = () => { if (confirm("確定這天行程全部結束？")) goTo(state.days[selDay].items.length); };
-  $("btnReset").onclick = () => { if (confirm("把這天重設為「尚未開始」？")) goTo(-1); };
+  $("btnReset").onclick = () => { if (confirm("把這天重設為「尚未開始」？（取消、延後設定也會清掉）")) editDay(d => {
+    d.current = -1; d.startedAt = null; d.extra = 0; d.delay = 0; d.delayNote = "";
+    d.items.forEach(x => x.cancel = false);
+  }); };
+  document.querySelectorAll("[data-extend]").forEach(b => b.onclick = () => editDay(d => { d.extra = (d.extra || 0) + (+b.dataset.extend); }));
+  $("btnDelay").onclick = delaySheet;
+  $("btnDelayClear").onclick = () => editDay(d => { d.delay = 0; d.delayNote = ""; });
+  $("btnInsert").onclick = insertSheet;
   ["inTitle","inText"].forEach(id => $(id).addEventListener("input", () => editorDirty = true));
   $("btnSave").onclick = () => {
     const parsed = parseText($("inText").value);
     if (!parsed.order.length){ alert("沒有讀到任何日期，請確認格式（例：12/14 星期一）"); return; }
+    // 保留每天的進度：用「目前那場」的名稱找回位置
+    parsed.order.forEach(k => {
+      const old = state.days[k], nd = parsed.days[k];
+      if (!old) return;
+      ["startedAt","extra","delay","delayNote"].forEach(f => nd[f] = old[f] ?? nd[f]);
+      if (old.current >= old.items.length) nd.current = nd.items.length;
+      else if (old.current >= 0){
+        const o = old.items[old.current];
+        const idx = nd.items.findIndex(x => x.name === o.name && (x.s || "") === (o.s || ""));
+        const idx2 = idx >= 0 ? idx : nd.items.findIndex(x => x.name === o.name);
+        nd.current = idx2;
+        if (idx2 < 0){ nd.startedAt = null; nd.extra = 0; }
+      }
+    });
     const cnt = parsed.order.reduce((a,k) => a + parsed.days[k].items.length, 0);
-    if (!confirm("讀到 " + parsed.order.length + " 天、" + cnt + " 場會議。儲存後所有進度會重新開始，確定？")) return;
-    store.save({ title: $("inTitle").value.trim() || "會議行程", ...parsed }).then(() => { editorDirty = false; flash($("btnSave"), "已儲存 ✓"); });
+    if (!confirm("讀到 " + parsed.order.length + " 天、" + cnt + " 場會議，確定儲存？")) return;
+    store.save({ title: $("inTitle").value.trim() || "會議行程", ...parsed }).then(() => { editorDirty = false; syncEditor(); flash($("btnSave"), "已儲存 ✓"); });
   };
   $("btnCopy").onclick = () => {
     const v = $("shareUrl").value;
@@ -469,7 +727,7 @@ function bindHost(){
   };
 }
 function syncEditor(){
-  if (editorDirty) return;
+  if (editorDirty || document.activeElement === $("inText") || document.activeElement === $("inTitle")) return;
   $("inTitle").value = state.title || "";
   $("inText").value = toText(state);
 }
@@ -483,13 +741,20 @@ function renderShare(){
 (function init(){
   try { store = DEMO ? makeDemoStore() : makeFirebaseStore(); }
   catch(e){ console.error(e); store = makeDemoStore(); }
-  if (DEMO) $("demoNote").classList.remove("hidden");
+  if (DEMO){
+    $("demoNote").innerHTML = "🧪 目前是<b>示範模式</b>（還沒填 Firebase 設定），只會在這台電腦的不同分頁間同步。";
+    $("demoNote").classList.remove("hidden");
+  }
   if (IS_HOST) bindHost();
   $("mineSel").onchange = () => render();
   const slow = setTimeout(() => setBadge("連線較慢…", ""), 10000);
   store.subscribe(data => {
     clearTimeout(slow);
-    if (data && data.days && data.order) state = data;
+    if (data && data.days && data.order){
+      // 舊資料補上 id
+      data.order.forEach(k => (data.days[k].items || []).forEach(x => { if (!x.id) x.id = uid(); }));
+      state = data;
+    }
     setBadge(IS_HOST ? "主持人" : (DEMO ? "示範模式" : "● 即時同步"), IS_HOST ? "host" : (DEMO ? "" : "live"));
     if (IS_HOST) syncEditor();
     render();
