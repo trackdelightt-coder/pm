@@ -118,6 +118,13 @@
   .quick{display:flex;gap:6px;margin-top:6px}
   .quick button{flex:1;padding:6px;font-size:13px;border-radius:9px}
 
+  .list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .list-head h2{margin:0}
+  .ocr-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+  .ocr-row select{width:auto}
+  .ocr-msg{font-size:13px;color:var(--blue);margin:4px 0 10px;min-height:1em;line-height:1.6}
+  .ocr-msg.err{color:var(--warn)}
+  .preview{width:100%;border-radius:12px;border:1px solid var(--line);display:block;margin:4px 0 12px}
   @media (max-width:520px){ .time{width:82px;font-size:13px} .now .title{font-size:24px} }
 </style>
 </head>
@@ -181,7 +188,10 @@
   </section>
 
   <section class="card">
-    <h2 id="listTitle">行程</h2>
+    <div class="list-head">
+      <h2 id="listTitle">行程</h2>
+      <button class="sm" id="btnExport">🖼 輸出圖片</button>
+    </div>
     <ol class="agenda" id="agenda"></ol>
   </section>
 
@@ -192,7 +202,17 @@
       <input id="inTitle" placeholder="例：執行長室長官會議行程">
     </div>
     <div class="field">
-      <label>行程內容（可直接從排程表複製貼上）</label>
+      <label>行程內容（可直接從排程表複製貼上，或用圖片匯入）</label>
+      <div class="ocr-row">
+        <button class="sm blue" id="btnOcr">📷 從圖片匯入</button>
+        <select id="ocrCols" title="排程表有幾欄">
+          <option value="1">圖片是 1 欄</option>
+          <option value="2" selected>圖片是 2 欄（左右兩排）</option>
+          <option value="3">圖片是 3 欄</option>
+        </select>
+        <input type="file" id="ocrFile" accept="image/*" class="hidden">
+      </div>
+      <div class="ocr-msg" id="ocrMsg"></div>
       <textarea id="inText" spellcheck="false"></textarea>
     </div>
     <p class="hint" style="margin-top:0">
@@ -215,7 +235,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-
+/* =========================================================
+   ① 貼上 Firebase 設定（可以沿用 PM 系統那個專案）
+      留空 = 示範模式
+   ========================================================= */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCBxVJMKPAR-DZu4FYM2cEfoNuS5f5nq0U",
   authDomain: "pm2026-bc504.firebaseapp.com",
@@ -734,6 +757,259 @@ function renderShare(){
   $("shareUrl").value = u.toString();
 }
 
+/* ---------- 圖片匯入（OCR） ---------- */
+let tessLoading = null;
+function loadTess(){
+  if (window.Tesseract) return Promise.resolve();
+  if (!tessLoading) tessLoading = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload = res;
+    sc.onerror = () => { tessLoading = null; rej(new Error("辨識工具載入失敗，請確認網路後再試一次")); };
+    document.head.append(sc);
+  });
+  return tessLoading;
+}
+function loadImage(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error("讀不到這張圖片，請換 JPG 或 PNG"));
+    im.src = url;
+  });
+}
+async function ocrImage(file, cols, say){
+  say("準備辨識工具…（第一次使用要下載辨識資料，約 10–30 秒）");
+  await loadTess();
+  const img = await loadImage(file);
+  let col = 0;
+  const worker = await Tesseract.createWorker("chi_tra", 1, {
+    logger: m => { if (m.status === "recognizing text") say("辨識中…" + (cols > 1 ? "第 " + (col+1) + "/" + cols + " 欄 " : "") + Math.round(m.progress * 100) + "%"); }
+  });
+  let text = "";
+  const cw = Math.floor(img.naturalWidth / cols);
+  for (col = 0; col < cols; col++){
+    const scale = Math.min(3, Math.max(1, 1000 / cw));
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(cw * scale); cv.height = Math.round(img.naturalHeight * scale);
+    const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    g.filter = "grayscale(1)";
+    g.drawImage(img, col * cw, 0, cw, img.naturalHeight, 0, 0, cv.width, cv.height);
+    const { data } = await worker.recognize(cv);
+    text += data.text + "\n";
+  }
+  await worker.terminate();
+  return text;
+}
+// 把辨識出來的文字整理成行程格式
+function cleanOcr(raw){
+  const wk = "日一二三四五六";
+  const out = []; let days = 0, items = 0;
+  raw.split(/\r?\n/).forEach(line => {
+    let t = line.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+                .replace(/：/g, ":").replace(/[－—–~～]/g, "-").replace(/／/g, "/").trim();
+    t = t.replace(/^[\s\dOoIl|:\-]{4,14}/, m => m.replace(/[Oo]/g, "0").replace(/[Il|]/g, "1"));
+    t = t.replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g, "$1");
+    const tm = t.match(/^(\d{1,2}):?(\d{2})\s*-\s*(\d{1,2}):?(\d{2})\s*(.+)$/);
+    if (tm){
+      if (!days) return;
+      out.push(pad(tm[1]) + tm[2] + "-" + pad(tm[3]) + tm[4] + " " + tm[5].trim()); items++; return;
+    }
+    const dm = t.match(/^(\d{1,2})\s*\/\s*(\d{1,2})(?!\d)/);
+    if (dm){
+      const m = +dm[1], d = +dm[2];
+      if (m < 1 || m > 12 || d < 1 || d > 31) return;
+      const now = new Date(); let dt = new Date(now.getFullYear(), m - 1, d);
+      if (dt - now > 183 * 864e5) dt = new Date(now.getFullYear() - 1, m - 1, d);
+      else if (now - dt > 183 * 864e5) dt = new Date(now.getFullYear() + 1, m - 1, d);
+      out.push(m + "/" + d + " 星期" + wk[dt.getDay()]); days++;
+    }
+  });
+  return { text: out.join("\n"), days, items };
+}
+function bindOcr(){
+  const msg = $("ocrMsg");
+  const say = (t, err) => { msg.textContent = t; msg.className = "ocr-msg" + (err ? " err" : ""); };
+  try { const c = localStorage.getItem("mq-ocr-cols"); if (c) $("ocrCols").value = c; } catch(e){}
+  $("ocrCols").onchange = e => { try { localStorage.setItem("mq-ocr-cols", e.target.value); } catch(_){} };
+  $("btnOcr").onclick = () => $("ocrFile").click();
+  $("ocrFile").onchange = async e => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    $("btnOcr").disabled = true;
+    try {
+      const raw = await ocrImage(f, +$("ocrCols").value, t => say(t));
+      const r = cleanOcr(raw);
+      if (!r.items){ say("沒有辨識到行程。請確認圖片清楚、選對欄數，或改用複製貼上。", true); return; }
+      if ($("inText").value.trim() && !confirm("辨識到 " + r.days + " 天、" + r.items + " 場。要用辨識結果取代編輯框目前的內容嗎？")) { say(""); return; }
+      $("inText").value = r.text; editorDirty = true;
+      say("✅ 辨識完成：" + r.days + " 天、" + r.items + " 場。請檢查名稱有沒有錯字（像 & 或人名容易認錯），沒問題再按「儲存行程」。");
+      $("inText").focus(); $("inText").scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch(err){
+      console.error(err); say("辨識失敗：" + (err.message || err), true);
+    } finally { $("btnOcr").disabled = false; }
+  };
+}
+
+/* ---------- 輸出圖片 ---------- */
+const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",sans-serif';
+function roundRect(g, x, y, w, h, r, fill, stroke){
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  if (fill){ g.fillStyle = fill; g.fill(); }
+  if (stroke){ g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); }
+}
+function fitText(g, text, maxW, size, weight, min){
+  let sz = size; g.font = weight + " " + sz + "px " + FONT;
+  while (g.measureText(text).width > maxW && sz > min){ sz--; g.font = weight + " " + sz + "px " + FONT; }
+  if (g.measureText(text).width > maxW){
+    while (text.length > 1 && g.measureText(text + "…").width > maxW) text = text.slice(0, -1);
+    text += "…";
+  }
+  return text;
+}
+function rowsFor(dayKey){
+  const day = state.days[dayKey];
+  const isToday = dayKey === todayKey();
+  const est = isToday ? estimates(dayKey, Date.now()) : [];
+  const ended = day.current >= day.items.length;
+  return day.items.map((it, i) => {
+    let st = "", kind = "";
+    if (it.cancel){ kind = "cancel"; st = "取消"; }
+    else if (ended || i < day.current){ kind = "done"; st = "已結束"; }
+    else if (i === day.current){ kind = "cur"; st = "進行中"; }
+    else if (isToday && (day.current >= 0 || day.delay) && est[i]){
+      const late = lateMin(dayKey, it, est[i]);
+      st = (late != null && late <= 0) ? "準時" : "預估 " + fmtClock(est[i]);
+      kind = late > 0 ? "late" : "";
+    }
+    return { time: timeLabel(it), name: it.name, st, kind };
+  });
+}
+function dayHeight(dayKey, L){ return L.head + state.days[dayKey].items.length * L.row + L.pad; }
+function drawDay(g, x, y, w, dayKey, L){
+  const day = state.days[dayKey], rows = rowsFor(dayKey);
+  const h = dayHeight(dayKey, L);
+  roundRect(g, x, y, w, h, 18, "#ffffff", "#e7e3dc");
+  g.textBaseline = "middle"; g.textAlign = "left";
+  g.fillStyle = "#1f2328"; g.font = "800 " + L.headF + "px " + FONT;
+  g.fillText(day.label + (dayKey === todayKey() ? "（今天）" : ""), x + L.pad, y + L.head / 2 + 4);
+  rows.forEach((r, i) => {
+    const ry = y + L.head + i * L.row, cy = ry + L.row / 2;
+    if (r.kind === "cur") roundRect(g, x + 8, ry + 3, w - 16, L.row - 6, 12, "#fff1e8");
+    else { g.fillStyle = "#efebe5"; g.fillRect(x + L.pad, ry, w - 2 * L.pad, 2); }
+    const grey = r.kind === "done" || r.kind === "cancel";
+    g.fillStyle = grey ? "#adb5bd" : r.kind === "cur" ? "#d9480f" : "#1f2328";
+    const tt = fitText(g, r.time, L.timeW - 10, L.f, 700, L.minF);
+    g.fillText(tt, x + L.pad, cy);
+    let stW = 0;
+    if (r.st){
+      g.font = "700 " + L.sf + "px " + FONT;
+      stW = g.measureText(r.st).width;
+      g.fillStyle = r.kind === "late" ? "#e03131" : r.kind === "cur" ? "#d9480f" : grey ? "#adb5bd" : "#6b7280";
+      g.textAlign = "right"; g.fillText(r.st, x + w - L.pad, cy); g.textAlign = "left";
+    }
+    const nx = x + L.pad + L.timeW;
+    const maxW = w - L.pad - L.timeW - L.pad - stW - (stW ? 14 : 0);
+    g.fillStyle = grey ? "#adb5bd" : r.kind === "cur" ? "#d9480f" : "#1f2328";
+    const nt = fitText(g, r.name, maxW, L.f, r.kind === "cur" ? 800 : 600, L.minF);
+    g.fillText(nt, nx, cy);
+    if (grey){ const tw = g.measureText(nt).width; g.fillRect(nx, cy, tw, 2); }
+  });
+  return h;
+}
+function buildImage(mode){
+  const W = 1080, M = 40, now = Date.now();
+  const L1 = { head: 86, row: 78, pad: 32, f: 32, sf: 26, minF: 20, headF: 38, timeW: 220 };
+  const L2 = { head: 64, row: 54, pad: 20, f: 22, sf: 19, minF: 15, headF: 27, timeW: 140 };
+  const keys = mode === "week" ? state.order.slice() : [selDay];
+  const L = mode === "week" ? L2 : L1;
+  // 整週：分成左右兩排，盡量平均
+  let cols = [keys];
+  if (mode === "week" && keys.length > 1){
+    // 試每一種切法，挑左右最平均的
+    const hs = keys.map(k => dayHeight(k, L) + 20);
+    let best = 1, bestH = Infinity;
+    for (let c = 1; c < keys.length; c++){
+      const l = hs.slice(0, c).reduce((x, y) => x + y, 0), r = hs.slice(c).reduce((x, y) => x + y, 0);
+      if (Math.max(l, r) < bestH){ bestH = Math.max(l, r); best = c; }
+    }
+    const cut = best;
+    cols = [keys.slice(0, cut), keys.slice(cut)];
+  }
+  const colH = cols.map(c => c.reduce((a, k) => a + dayHeight(k, L) + 20, 0));
+  // 頂部：目前狀態
+  const day = state.days[selDay];
+  let liveLine = "";
+  if (selDay === todayKey() && day && day.current >= 0 && day.current < day.items.length){
+    liveLine = "長官目前在：" + day.items[day.current].name;
+  } else if (day && day.delay > 0 && selDay === todayKey()) liveLine = "長官後面行程整體延後 " + day.delay + " 分鐘";
+  const topH = 160 + (liveLine ? 50 + 28 : 8);
+  const H = topH + Math.max(...colH) + 70;
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#f6f4f0"; g.fillRect(0, 0, W, H);
+  g.textBaseline = "middle"; g.textAlign = "left";
+  g.fillStyle = "#1f2328"; g.font = "800 46px " + FONT;
+  g.fillText(fitText(g, state.title || "會議行程", W - 2 * M, 46, 800, 28), M, 76);
+  g.fillStyle = "#6b7280"; g.font = "500 26px " + FONT;
+  g.fillText(mode === "week" ? "整週行程" : (day ? day.label : ""), M, 128);
+  let y = 160;
+  if (liveLine){
+    roundRect(g, M, y, W - 2 * M, 50, 25, "#d9480f");
+    g.fillStyle = "#ffffff"; g.font = "800 26px " + FONT;
+    g.fillText(fitText(g, "● " + liveLine, W - 2 * M - 48, 26, 800, 18), M + 24, y + 26);
+  }
+  y = topH;
+  const gap = 20, cw = cols.length > 1 ? (W - 2 * M - gap) / 2 : W - 2 * M;
+  cols.forEach((c, ci) => {
+    let yy = y; const x = M + ci * (cw + gap);
+    c.forEach(k => { yy += drawDay(g, x, yy, cw, k, L) + 20; });
+  });
+  g.fillStyle = "#9aa0a6"; g.font = "500 22px " + FONT; g.textAlign = "center";
+  g.fillText("更新於 " + (new Date().getMonth()+1) + "/" + new Date().getDate() + " " + fmtClock(now) + "・即時進度請看會議叫號連結", W / 2, H - 36);
+  return cv;
+}
+function exportSheet(){
+  openSheet(sh => {
+    sh.append(el("h4", "", "輸出行程圖片"));
+    sh.append(el("div", "sub", "會帶上目前的進度與預估時間，可以傳到 LINE"));
+    const list = el("div", "list");
+    const day = state.days[selDay];
+    const b1 = el("button", "", "📅 只輸出 " + (day ? day.label : "這一天"));
+    const b2 = el("button", "", "🗓 輸出整週");
+    const b3 = el("button", "ghost", "取消");
+    b1.onclick = () => showImage("day"); b2.onclick = () => showImage("week"); b3.onclick = closeSheet;
+    list.append(b1, b2, b3); sh.append(list);
+  });
+}
+function showImage(mode){
+  const cv = buildImage(mode);
+  const name = "長官行程_" + (mode === "week" ? "整週" : selDay.replace("/", "-")) + ".jpg";
+  cv.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const file = new File([blob], name, { type: "image/jpeg" });
+    openSheet(sh => {
+      sh.append(el("h4", "", "行程圖片"));
+      const img = el("img", "preview"); img.src = url; img.alt = "行程圖片"; sh.append(img);
+      sh.append(el("div", "hint", "手機：按「分享」可直接傳到 LINE；如果沒反應，長按圖片就能儲存。"));
+      const row = el("div", "row2");
+      const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+      if (canShare){
+        const bs = el("button", "primary", "分享"); bs.style.fontSize = "16px";
+        bs.onclick = () => navigator.share({ files: [file], title: name }).catch(() => {});
+        row.append(bs);
+      }
+      const bd = el("button", canShare ? "" : "primary", "下載");
+      bd.onclick = () => { const a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); };
+      const bc = el("button", "ghost", "關閉"); bc.onclick = closeSheet;
+      row.append(bd, bc); sh.append(row);
+    });
+  }, "image/jpeg", 0.92);
+}
+
 /* ---------- 啟動 ---------- */
 (function init(){
   try { store = DEMO ? makeDemoStore() : makeFirebaseStore(); }
@@ -742,7 +1018,8 @@ function renderShare(){
     $("demoNote").innerHTML = "🧪 目前是<b>示範模式</b>（還沒填 Firebase 設定），只會在這台電腦的不同分頁間同步。";
     $("demoNote").classList.remove("hidden");
   }
-  if (IS_HOST) bindHost();
+  if (IS_HOST){ bindHost(); bindOcr(); }
+  $("btnExport").onclick = exportSheet;
   $("mineSel").onchange = () => render();
   const slow = setTimeout(() => setBadge("連線較慢…", ""), 10000);
   store.subscribe(data => {
