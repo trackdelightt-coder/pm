@@ -605,15 +605,54 @@ function itemMenu(i){
       if (nx < day.items.length) add("↓ 往後移一場（和下一場對調）", () => editDay(d => { const [x] = d.items.splice(i, 1); d.items.splice(nx, 0, x); }));
       if (day.current >= 0 && i !== nextLive(day, day.current)) add("⤴ 移到下一場（插隊）", () => editDay(d => { const [x] = d.items.splice(i, 1); d.items.splice(d.current + 1, 0, x); }));
     }
-    if (it.temp) add("✏️ 修改時長", () => {
-      const v = prompt("這場臨時會議要幾分鐘？", it.min);
-      if (v && +v > 0) editDay(d => { d.items[i].min = Math.round(+v); });
-    });
+    add("✏️ 修改這場（名稱、時間）", () => editItemSheet(i));
     if (it.cancel) add("↩ 恢復這場", () => editDay(d => { d.items[i].cancel = false; }));
     else if (i !== day.current) add("✕ 取消這場", () => editDay(d => { d.items[i].cancel = true; }), "danger");
     if (it.temp && i !== day.current) add("🗑 刪除這場臨時會議", () => editDay(d => { d.items.splice(i, 1); if (d.current > i) d.current--; }), "danger");
     add("關閉", () => {}, "ghost");
     sh.append(list);
+  });
+}
+
+function editItemSheet(i){
+  const it = state.days[selDay].items[i];
+  const id = it.id;
+  openSheet(sh => {
+    sh.append(el("h4", "", "修改這場"));
+    sh.append(el("div", "sub", it.temp ? "臨時會議：改名稱或分鐘數" : "改名稱或原定時間，後面的預估會自動重算"));
+    const f1 = el("div", "field"); f1.append(el("label", "", "會議名稱"));
+    const name = el("input"); name.value = it.name; f1.append(name); sh.append(f1);
+    let s1, e1, mn;
+    if (it.temp){
+      const f2 = el("div", "field"); f2.append(el("label", "", "預估幾分鐘"));
+      mn = el("input"); mn.type = "number"; mn.min = 1; mn.value = it.min; f2.append(mn); sh.append(f2);
+    } else {
+      const f2 = el("div", "field"); f2.append(el("label", "", "原定時間"));
+      const row = el("div"); row.style.cssText = "display:flex;gap:8px;align-items:center";
+      s1 = el("input"); s1.type = "time"; s1.value = hhmm(it.s);
+      e1 = el("input"); e1.type = "time"; e1.value = hhmm(it.e);
+      row.append(s1, el("span", "", "～"), e1); f2.append(row); sh.append(f2);
+    }
+    const r = el("div", "row2");
+    const c = el("button", "ghost", "取消"); c.onclick = closeSheet;
+    const ok = el("button", "primary", "儲存"); ok.style.fontSize = "16px";
+    ok.onclick = () => {
+      const nm = name.value.trim(); if (!nm){ name.focus(); return; }
+      let patch = { name: nm };
+      if (it.temp){
+        const m = Math.round(+mn.value); if (!(m > 0)){ mn.focus(); return; }
+        patch.min = m;
+      } else {
+        const a = (s1.value || "").replace(":", ""), b = (e1.value || "").replace(":", "");
+        if (!/^\d{4}$/.test(a)){ s1.focus(); return; }
+        if (!/^\d{4}$/.test(b) || b <= a){ alert("結束時間要比開始時間晚"); e1.focus(); return; }
+        patch.s = a; patch.e = b;
+      }
+      closeSheet();
+      editDay(d => { const x = d.items.find(y => y.id === id); if (x) Object.assign(x, patch); });
+    };
+    r.append(c, ok); sh.append(r);
+    setTimeout(() => name.focus(), 50);
   });
 }
 
